@@ -93,7 +93,7 @@
       </template>
     </div>
     <div class="stats-box text-slate-400">
-      Total games played: {{ totalGamesPlayed }}, Total time played: {{ formattedTotalTimePlayed }}
+      Total games played: {{ totalGamesPlayed.toLocaleString("en-US") }}, Total time played: {{ formattedTotalTimePlayed }}
     </div>
   </div>
 </template>

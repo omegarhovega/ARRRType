@@ -210,74 +210,27 @@ export function useUtilities() {
             timeElapsed = store.endTime.getTime() - store.startTime.getTime();
         }
 
-        // Update the total_time and total_count in the total_games table
+        // Record the game in the total_games table via the record_game RPC.
+        // Direct updates are no longer allowed (the table's public UPDATE
+        // policy was removed after the counter was vandalized); the function
+        // increments count/time/buckets server-side with validated inputs.
         try {
-            // Fetch the current total time, count, and buckets from total_games table
-            let { data: totalData, error: totalError } = await supabase
-                .from('total_games')
-                .select('total_time, total_count, wpmbuckets, accuracybuckets, grosswpmbuckets')
-                .single();
+            // Check if wpm, grossWPM, and accuracy have values (then wpm and accuracy statistics are not saved in total stats)
+            // this applies to certain game modes that do not save statistics (single word training, etc.) as well as cases where accuracy is <50%
+            // time played and play count is always done
+            const lastGameStats = store.userStats.length > 0 ? store.userStats[store.userStats.length - 1] : null;
+            const hasStats = lastGameStats && lastGameStats.wpm !== undefined && lastGameStats.grossWPM !== undefined && lastGameStats.accuracy !== undefined;
 
-            if (totalError) throw totalError;
+            const { error: recordError } = await supabase.rpc('record_game', {
+                time_elapsed_ms: timeElapsed,
+                wpm_bucket: hasStats ? getWpmBucketIndex(lastGameStats.wpm) : null,
+                gross_wpm_bucket: hasStats ? getWpmBucketIndex(lastGameStats.grossWPM) : null,
+                accuracy_bucket: hasStats ? getAccuracyBucketIndex(lastGameStats.accuracy) : null,
+            });
 
-            // Ensure totalData is not null
-            if (totalData) {
-                // Increment total time and count
-                let newTotalTime = totalData.total_time + timeElapsed;
-                let newTotalCount = totalData.total_count + 1;
-
-                // Check if wpm, grossWPM, and accuracy have values (then wpm and accuracy statistics are not saved in total stats)
-                // this applies to certain game modes that do not save statistics (single word training, etc.) as well as cases where accuracy is <50%
-                // time played and play count is always done
-                const lastGameStats = store.userStats.length > 0 ? store.userStats[store.userStats.length - 1] : null;
-                if (lastGameStats && lastGameStats.wpm !== undefined && lastGameStats.grossWPM !== undefined && lastGameStats.accuracy !== undefined) {
-                    // define buckets for total site stats
-                    const wpmBucketIndex = getWpmBucketIndex(lastGameStats.wpm);
-                    const grossWpmBucketIndex = getWpmBucketIndex(lastGameStats.grossWPM);
-                    const accuracyBucketIndex = getAccuracyBucketIndex(lastGameStats.accuracy);
-
-                    // Increment the correct buckets
-                    const updatedWpmBuckets = [...totalData.wpmbuckets];
-                    const updatedGrossWpmBuckets = [...(totalData.grosswpmbuckets || new Array(20).fill(0))];
-                    const updatedAccuracyBuckets = [...totalData.accuracybuckets];
-
-                    updatedWpmBuckets[wpmBucketIndex] = (updatedWpmBuckets[wpmBucketIndex] || 0) + 1;
-                    updatedGrossWpmBuckets[grossWpmBucketIndex] = (updatedGrossWpmBuckets[grossWpmBucketIndex] || 0) + 1;
-                    updatedAccuracyBuckets[accuracyBucketIndex] = (updatedAccuracyBuckets[accuracyBucketIndex] || 0) + 1;
-
-                    // Update the total_games table with new total time, count, and buckets
-                    const { error: updateTimeError } = await supabase
-                        .from('total_games')
-                        .update({
-                            total_time: newTotalTime,
-                            total_count: newTotalCount,
-                            wpmbuckets: updatedWpmBuckets,
-                            grosswpmbuckets: updatedGrossWpmBuckets,
-                            accuracybuckets: updatedAccuracyBuckets
-                        })
-                        .eq('id', 1);  // Adjust as needed based on your table's structure
-
-                    if (updateTimeError) throw updateTimeError;
-                } else {
-                    // If no wpm data due to game mode, update the total_games table with new total time and count, but not the buckets
-                    const { error: updateTimeError } = await supabase
-                        .from('total_games')
-                        .update({
-                            total_time: newTotalTime,
-                            total_count: newTotalCount
-                            // Buckets are not updated
-                        })
-                        .eq('id', 1);  // Adjust as needed based on your table's structure
-
-                    if (updateTimeError) throw updateTimeError;
-                }
-
-            } else {
-                console.error("No total time, count, or bucket data found to update.");
-                // Handle scenario where there's no total data, possibly initialize a new row if needed
-            }
+            if (recordError) throw recordError;
         } catch (error) {
-            console.error("Error updating total time, count, or buckets:", error);
+            console.error("Error recording game in total stats:", error);
         }
 
         if (store.userSession && store.userSession.user) {

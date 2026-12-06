@@ -1,7 +1,7 @@
 <!-- WPM and accuracy charts for Total Site Stats -->
 <template>
   <div>
-    <div class="mt-0">Total Games Played by All Users (by You): {{ totalGamesPlayed }} ({{ totalGamesPlayedByUser }})</div>
+    <div class="mt-0">Total Games Played by All Users (by You): {{ totalGamesPlayed.toLocaleString("en-US") }} ({{ totalGamesPlayedByUser.toLocaleString("en-US") }})</div>
     <div class="mt-1">Total Time Played by All Users (by You): {{ formattedTotalTimePlayed }} ({{ formattedUserTotalTimePlayed }})</div>
     <div class="mt-5">WPM Distribution:</div>
     <BarChart
